@@ -1,3 +1,4 @@
+// ECLABS — emirclskn
 const PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search";
 const MAX_QUERY_LENGTH = 80;
 const MAX_RESULTS = 18;

@@ -123,3 +123,7 @@ Bu proje [MIT Lisansı](LICENSE) altında yayımlanır. Pexels görselleri, foto
 ---
 
 [ECLABS](https://eclabs.tr) tarafından geliştirildi.
+
+## Geliştirici
+
+**ECLABS — emirclskn** · https://eclabs.tr

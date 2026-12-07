@@ -1,4 +1,5 @@
 "use strict";
+// ECLABS — emirclskn
 
 const STORAGE_KEY = "eclabsNewTabData";
 const VIEW_KEY = "eclabsNewTabView";
