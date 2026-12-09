@@ -64,7 +64,7 @@ cd worker
 cp wrangler.toml.example wrangler.toml
 ```
 
-3. `wrangler.toml` içindeki iki `REPLACE_WITH_EXTENSION_ID` değerini Brave/Chrome uzantı kimliğiyle değiştirin. Birden fazla izinli origin virgülle ayrılabilir; `EXTENSION_ID` kullanılan tarayıcıdaki kimlikle aynı olmalıdır. Aynı Cloudflare hesabında `1001` kullanılıyorsa rate-limit `namespace_id` değerini başka bir pozitif tamsayıyla değiştirin.
+3. `wrangler.toml` içindeki iki `REPLACE_WITH_EXTENSION_ID` değerini Brave/Chrome uzantı kimliğiyle değiştirin. Birden fazla izinli origin virgülle ayrılabilir; `EXTENSION_ID` kullanılan tarayıcıdaki kimlikle aynı olmalıdır. Aynı Cloudflare hesabında `1001`/`1002` kullanılıyorsa rate-limit `namespace_id` değerlerini başka pozitif tamsayılarla değiştirin. `GLOBAL_RATE_LIMITER` tüm istemciler için ortak tavandır; Pexels kotanıza göre ayarlayın. Production `ALLOWED_ORIGINS` yalnız eklenti origin'ini içermelidir; yerel origin'ler `[env.dev]` altındadır (`wrangler dev --env dev`). İstemci doğrulaması (`Origin` / `?client=` + Fetch Metadata) taklit edilebilir; asıl koruma hız sınırlarıdır.
 4. Seçtiğiniz Cloudflare hesabında oturum açın ve secret'ı etkileşimli olarak tanımlayın:
 
 ```bash

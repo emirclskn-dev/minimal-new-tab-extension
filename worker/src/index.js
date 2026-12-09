@@ -50,14 +50,27 @@ function photoPayload(photo) {
   };
 }
 
+// Eklenti, host izni verildiği için isteği CORS'suz ve çoğu zaman Origin başlığı olmadan
+// gönderir. Bu durumda `?client=<EXTENSION_ID>` tek başına yeterli sayılmaz: Chromium'un her
+// fetch isteğine eklediği Fetch Metadata başlıkları da beklenir. Bunların hepsi istemci
+// tarafından taklit edilebilir; gerçek koruma IP başına ve global hız sınırıdır (kota tavanı).
+function looksLikeExtensionFetch(request) {
+  const mode = request.headers.get("Sec-Fetch-Mode");
+  const site = request.headers.get("Sec-Fetch-Site");
+  const dest = request.headers.get("Sec-Fetch-Dest");
+  return Boolean(mode && site && (!dest || dest === "empty"));
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin")?.replace(/\/$/, "") || "";
-    const originAllowed = origin && allowedOrigins(env).has(origin);
+    const originAllowed = Boolean(origin) && allowedOrigins(env).has(origin);
     const url = new URL(request.url);
-    const extensionRequest = (!origin || origin === "null")
-      && String(url.searchParams.get("client") || "") === String(env.EXTENSION_ID || "");
-    const responseOrigin = originAllowed || origin === "null" ? origin : "";
+    const clientMatches = Boolean(env.EXTENSION_ID)
+      && String(url.searchParams.get("client") || "") === String(env.EXTENSION_ID);
+    const extensionRequest = !origin && clientMatches && looksLikeExtensionFetch(request);
+    // "null" origin (sandbox iframe, file:) artık kabul edilmez ve CORS ile yansıtılmaz.
+    const responseOrigin = originAllowed ? origin : "";
 
     if (!originAllowed && !extensionRequest) return json({ error: "İstemci izinli değil." }, 403, "");
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: responseHeaders(responseOrigin) });
@@ -72,9 +85,14 @@ export default {
     if (!env.PEXELS_API_KEY) return json({ error: "Pexels servisi yapılandırılmamış." }, 503, responseOrigin);
 
     if (env.SEARCH_RATE_LIMITER) {
-      const rateLimitKey = request.headers.get("CF-Connecting-IP") || url.searchParams.get("client") || "anonymous";
+      const rateLimitKey = request.headers.get("CF-Connecting-IP") || "anonymous";
       const { success } = await env.SEARCH_RATE_LIMITER.limit({ key: rateLimitKey });
       if (!success) return json({ error: "Çok fazla arama yapıldı. Bir dakika sonra tekrar deneyin." }, 429, responseOrigin);
+    }
+    // Global tavan: IP rotasyonuyla Pexels kotasının tüketilmesini sınırlar.
+    if (env.GLOBAL_RATE_LIMITER) {
+      const { success } = await env.GLOBAL_RATE_LIMITER.limit({ key: "global" });
+      if (!success) return json({ error: "Arama servisi şu an yoğun. Bir dakika sonra tekrar deneyin." }, 429, responseOrigin, { "Retry-After": "60" });
     }
 
     const requestedCount = Number.parseInt(url.searchParams.get("per_page") || "12", 10);

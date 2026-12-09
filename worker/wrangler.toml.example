@@ -9,7 +9,8 @@ preview_urls = false
 send_metrics = false
 
 [vars]
-ALLOWED_ORIGINS = "chrome-extension://REPLACE_WITH_EXTENSION_ID,http://localhost:8787,http://127.0.0.1:8787"
+# Production'da yalnız eklenti origin'i. Yerel geliştirme origin'leri [env.dev] altında.
+ALLOWED_ORIGINS = "chrome-extension://REPLACE_WITH_EXTENSION_ID"
 EXTENSION_ID = "REPLACE_WITH_EXTENSION_ID"
 
 [[ratelimits]]
@@ -20,6 +21,24 @@ namespace_id = "1001"
   limit = 30
   period = 60
 
+# Global tavan (tek anahtar): IP rotasyonuyla Pexels kotası tüketilemesin.
+# Değeri Pexels hesabının saatlik/aylık kotasına göre ayarlayın.
+[[ratelimits]]
+name = "GLOBAL_RATE_LIMITER"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
 [observability]
 enabled = true
 head_sampling_rate = 0.1
+
+# Yerel geliştirme: `wrangler dev --env dev`. Bu ortam deploy edilmez.
+[env.dev]
+workers_dev = false
+
+[env.dev.vars]
+ALLOWED_ORIGINS = "chrome-extension://REPLACE_WITH_EXTENSION_ID,http://localhost:8787,http://127.0.0.1:8787"
+EXTENSION_ID = "REPLACE_WITH_EXTENSION_ID"
