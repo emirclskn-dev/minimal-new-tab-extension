@@ -20,7 +20,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, relative, extname, basename, sep } from "node:path";
 
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const args = process.argv.slice(2);
 const opt = {
   staged: args.includes("--staged"),
@@ -242,8 +242,25 @@ function scanBuild(dir) {
   if (!existsSync(abs)) { add("error", "build.missing", dir, 0, "Derleme klasörü yok."); return; }
   const files = [];
   (function w(d) { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) { if (e.name !== "node_modules") w(p); } else files.push(p); } })(abs);
+  // Workers Assets .assetsignore kalıpları yayına girmez; aynı kalıplar burada da atlanır.
+  const ignorePatterns = [];
+  for (const cand of [join(abs, ".assetsignore"), join(opt.root, ".assetsignore")]) {
+    if (!existsSync(cand)) continue;
+    for (const raw of readFileSync(cand, "utf8").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#") || line.startsWith("!")) continue;
+      const dirOnly = line.endsWith("/");
+      const body = line.replace(/^\//, "").replace(/\/$/, "");
+      const rx = body.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*");
+      ignorePatterns.push({ re: new RegExp(body.includes("/") ? `^${rx}(/|$)` : `(^|/)${rx}${dirOnly ? "/" : "(/|$)"}`) });
+    }
+    break;
+  }
+  const ignored = (relInBuild) => ignorePatterns.some((x) => x.re.test(relInBuild));
   for (const p of files) {
     const rel = relative(opt.root, p);
+    const relInBuild = relative(abs, p).split(sep).join("/");
+    if (relInBuild === ".assetsignore" || ignored(relInBuild)) continue;
     const lower = rel.toLowerCase();
     if (lower.endsWith(".map")) { add("error", "build.sourcemap-file", rel, 0, "Yayın çıktısında source map dosyası."); continue; }
     if (ENV_FILE.test(lower) && !ENV_FILE_OK.test(lower)) add("error", "build.env-file", rel, 0, "Yayın çıktısında ortam dosyası.");
