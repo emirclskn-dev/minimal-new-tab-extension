@@ -13,6 +13,15 @@
 
   if (!localStorage.getItem(LOADED_VERSION)) localStorage.setItem(LOADED_VERSION, window.DEV_MANIFEST.version);
 
+  if (window.DEV_SEED && read("eclabsNewTabData") === undefined) {
+    const categories = window.DEV_SEED.categories.map((category, index) => ({
+      id: `seed-${index}`,
+      name: category.name,
+      sites: category.sites.map((site, siteIndex) => ({ id: `seed-${index}-${siteIndex}`, name: site.name, url: site.url }))
+    }));
+    localStorage.setItem(`${PREFIX}eclabsNewTabData`, JSON.stringify({ version: 1, categories }));
+  }
+
   // Diğer önizleme sekmelerindeki değişiklikler, gerçek eklentideki gibi bildirilir.
   addEventListener("storage", (event) => {
     if (!event.key?.startsWith(PREFIX)) return;

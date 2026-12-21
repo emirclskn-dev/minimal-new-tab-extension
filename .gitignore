@@ -10,3 +10,4 @@ dist/
 *.pem
 secrets*.json
 worker/wrangler.toml
+dev/seed.json
