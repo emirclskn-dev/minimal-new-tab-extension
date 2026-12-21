@@ -45,7 +45,7 @@ const state = {
   data: structuredClone(DEFAULT_DATA),
   view: "icon",
   themePreference: "system",
-  settings: { searchVisible: true, cardSize: "medium", solidBackground: "" },
+  settings: { searchVisible: true, cardSize: "small", solidBackground: "" },
   background: null,
   backgroundResults: [],
   query: "",
@@ -92,6 +92,7 @@ const els = {
   settingsImport: document.querySelector("#settings-import-button"),
   settingsExport: document.querySelector("#settings-export-button"),
   settingsRecovery: document.querySelector("#settings-recovery-button"),
+  recoveryRow: document.querySelector("#recovery-row"),
   appVersion: document.querySelector("#app-version"),
   updateStatus: document.querySelector("#update-status"),
   updateButton: document.querySelector("#update-button"),
@@ -186,7 +187,7 @@ function normalizePreferences({ view, theme, settings, background }) {
     themePreference: ["light", "dark"].includes(theme) ? theme : "system",
     settings: {
       searchVisible: savedSettings.searchVisible !== false,
-      cardSize: ["small", "medium", "large"].includes(savedSettings.cardSize) ? savedSettings.cardSize : "medium",
+      cardSize: ["small", "medium", "large"].includes(savedSettings.cardSize) ? savedSettings.cardSize : "small",
       solidBackground: normalizeHexColor(savedSettings.solidBackground)
     },
     background: sanitizeBackground(background)
@@ -776,9 +777,9 @@ async function checkForUpdate() {
     const { version } = await response.json();
     const available = Boolean(version) && version !== current;
     els.updateButton.hidden = !available;
-    els.updateStatus.textContent = available ? `${version} hazır. Yüklü sürüm: ${current}.` : `${current} yüklü, güncel.`;
+    els.updateStatus.textContent = available ? `${current}, yenisi ${version}` : `${current}, güncel`;
   } catch {
-    els.updateStatus.textContent = `${current} yüklü. Güncelleme denetlenemedi.`;
+    els.updateStatus.textContent = `${current}, güncelleme denetlenemedi`;
   }
 }
 
@@ -791,11 +792,11 @@ async function openSettings() {
   els.settingsDialog.showModal();
   checkForUpdate();
   const stored = await chrome.storage.local.get(RECOVERY_KEY);
-  els.settingsRecovery.hidden = !stored[RECOVERY_KEY];
+  els.recoveryRow.hidden = !stored[RECOVERY_KEY];
 }
 
-async function saveSettings(event) {
-  event.preventDefault();
+// Her seçim anında uygulanır ve kaydedilir; ayrı bir kaydet adımı yoktur.
+async function saveSettings() {
   const form = new FormData(els.settingsForm);
   state.settings = {
     searchVisible: els.searchVisible.checked,
@@ -806,12 +807,10 @@ async function saveSettings(event) {
   if (!state.settings.searchVisible) {
     state.query = "";
     els.search.value = "";
+    render();
   }
-  await chrome.storage.local.set({ [SETTINGS_KEY]: state.settings, [THEME_KEY]: state.themePreference });
   applyPreferences();
-  render();
-  els.settingsDialog.close();
-  showToast("Görünüm ayarları kaydedildi.");
+  await chrome.storage.local.set({ [SETTINGS_KEY]: state.settings, [THEME_KEY]: state.themePreference });
 }
 
 function openBackgroundSettings() {
@@ -1220,8 +1219,7 @@ function bindGlobalEvents() {
   els.viewButton.addEventListener("click", toggleView);
   els.settingsButton.addEventListener("click", openSettings);
   els.backgroundButton.addEventListener("click", openBackgroundSettings);
-  els.settingsForm.addEventListener("submit", saveSettings);
-  els.settingsDialog.querySelector(".settings-cancel").addEventListener("click", () => els.settingsDialog.close());
+  els.settingsForm.addEventListener("change", saveSettings);
   els.settingsDialog.querySelector(".dialog-x").addEventListener("click", () => els.settingsDialog.close());
   els.backgroundDialog.querySelector(".dialog-x").addEventListener("click", () => els.backgroundDialog.close());
   els.browserImportDialog.querySelector(".dialog-x").addEventListener("click", () => els.browserImportDialog.close());
@@ -1260,6 +1258,11 @@ function bindGlobalEvents() {
   els.removeBackground.addEventListener("click", removeBackground);
   els.importInput.addEventListener("change", () => importData(els.importInput.files[0]));
   els.search.addEventListener("input", () => { state.query = els.search.value; render(); });
+  els.search.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing || !state.query.trim()) return;
+    const [match] = filteredCategories().flatMap((category) => category.sites);
+    if (match) location.assign(match.url);
+  });
   els.editorForm.addEventListener("submit", submitEditor);
   els.dialogClose.addEventListener("click", closeEditor);
   els.dialogCancel.addEventListener("click", closeEditor);

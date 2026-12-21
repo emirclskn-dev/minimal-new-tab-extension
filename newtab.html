@@ -20,7 +20,7 @@
 
       <label class="search" id="search-box" for="search-input">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m21 21-4.4-4.4m2.4-5.1a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
-        <input id="search-input" type="search" placeholder="Sitelerde ara" autocomplete="off" spellcheck="false">
+        <input id="search-input" type="search" placeholder="Ara" aria-label="Sitelerde ara" autocomplete="off" spellcheck="false">
         <kbd id="search-shortcut">/</kbd>
       </label>
 
@@ -118,69 +118,69 @@
       </form>
     </dialog>
 
-    <dialog id="settings-dialog" class="dialog settings-dialog">
+    <dialog id="settings-dialog" class="dialog settings-dialog" aria-labelledby="settings-title">
       <form id="settings-form" method="dialog">
         <div class="dialog-heading">
-          <div>
-            <p class="eyebrow">Kişiselleştir</p>
-            <h2>Görünüm ayarları</h2>
-          </div>
+          <h2 id="settings-title">Ayarlar</h2>
           <button class="icon-button dialog-x" type="button" aria-label="Ayarları kapat">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
         </div>
 
-        <div class="setting-row update-row">
-          <span><strong>Sürüm</strong><small id="update-status" role="status"></small></span>
-          <button class="primary-button" id="update-button" type="button" hidden>Güncelle</button>
+        <div class="pref-group">
+          <div class="pref">
+            <span id="theme-label">Tema</span>
+            <div class="segmented-control" role="radiogroup" aria-labelledby="theme-label">
+              <label><input type="radio" name="theme" value="system"><span>Sistem</span></label>
+              <label><input type="radio" name="theme" value="light"><span>Açık</span></label>
+              <label><input type="radio" name="theme" value="dark"><span>Koyu</span></label>
+            </div>
+          </div>
+          <div class="pref">
+            <span id="cardSize-label">İkon boyutu</span>
+            <div class="segmented-control" role="radiogroup" aria-labelledby="cardSize-label">
+              <label><input type="radio" name="cardSize" value="small"><span>Kompakt</span></label>
+              <label><input type="radio" name="cardSize" value="medium"><span>Orta</span></label>
+              <label><input type="radio" name="cardSize" value="large"><span>Geniş</span></label>
+            </div>
+          </div>
+          <label class="pref" for="search-visible">
+            <span>Arama kutusu</span>
+            <input class="switch-input" id="search-visible" name="searchVisible" type="checkbox" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
         </div>
 
-        <label class="setting-row" for="search-visible">
-          <span><strong>Arama çubuğu</strong><small>Yeni sekmede aramayı göster.</small></span>
-          <input class="switch-input" id="search-visible" name="searchVisible" type="checkbox">
-          <span class="switch" aria-hidden="true"></span>
-        </label>
-
-        <fieldset class="setting-group">
-          <legend>Tema</legend>
-          <div class="segmented-control">
-            <label><input type="radio" name="theme" value="system"><span>Sistem</span></label>
-            <label><input type="radio" name="theme" value="light"><span>Açık</span></label>
-            <label><input type="radio" name="theme" value="dark"><span>Koyu</span></label>
+        <div class="pref-group">
+          <div class="pref">
+            <span>Yedek</span>
+            <div class="pref-buttons">
+              <button class="secondary-button" id="settings-export-button" type="button">Yedek al</button>
+              <button class="secondary-button" id="settings-import-button" type="button">Yedek yükle</button>
+            </div>
           </div>
-        </fieldset>
-
-        <fieldset class="setting-group">
-          <legend>İkon kartı boyutu</legend>
-          <div class="segmented-control">
-            <label><input type="radio" name="cardSize" value="small"><span>Kompakt</span></label>
-            <label><input type="radio" name="cardSize" value="medium"><span>Orta</span></label>
-            <label><input type="radio" name="cardSize" value="large"><span>Geniş</span></label>
+          <div class="pref">
+            <span>Brave’deki siteler</span>
+            <div class="pref-buttons">
+              <button class="secondary-button" id="settings-browser-import-button" type="button">İçe aktar</button>
+            </div>
           </div>
-          <p>Yalnızca ikon görünümünü etkiler.</p>
-        </fieldset>
-
-        <div class="setting-group data-tools">
-          <span class="group-label">Veri araçları</span>
-          <div class="data-tool-grid">
-            <button class="secondary-button" id="settings-browser-import-button" type="button">Brave’den siteleri al</button>
-            <button class="secondary-button" id="settings-import-button" type="button">JSON / HTML içe aktar</button>
-            <button class="secondary-button" id="settings-export-button" type="button">JSON dışa aktar</button>
-            <button class="secondary-button" id="settings-recovery-button" type="button" hidden>Kurtarma kopyasını indir</button>
+          <div class="pref" id="recovery-row" hidden>
+            <span>Kurtarma kopyası</span>
+            <div class="pref-buttons">
+              <button class="secondary-button" id="settings-recovery-button" type="button">İndir</button>
+            </div>
           </div>
-          <p>Brave’den kaydedilmiş New Tab HTML dosyaları desteklenir.</p>
         </div>
 
-        <div class="dialog-actions">
-          <button class="secondary-button settings-cancel" type="button">Vazgeç</button>
-          <button class="primary-button" type="submit">Ayarları kaydet</button>
-        </div>
-        <div class="settings-license">
-          <span>© 2026 ECLABS</span>
-          <span aria-hidden="true">·</span>
-          <a href="https://eclabs.tr" target="_blank" rel="noopener noreferrer">eclabs.tr</a>
-          <span aria-hidden="true">·</span>
-          <span>MIT Lisansı</span>
+        <div class="pref-group">
+          <div class="pref">
+            <span>Sürüm</span>
+            <div class="pref-version">
+              <span id="update-status" role="status"></span>
+              <button class="primary-button" id="update-button" type="button" hidden>Güncelle</button>
+            </div>
+          </div>
         </div>
       </form>
     </dialog>
