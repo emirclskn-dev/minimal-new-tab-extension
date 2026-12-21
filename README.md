@@ -101,10 +101,16 @@ Gerçek anahtarı hiçbir zaman `wrangler.toml`, manifest, JavaScript, issue vey
 ├── style.css
 ├── app.js
 ├── icons/
+├── dev/            # yerel önizleme, eklenti paketine girmez
+├── tests/
 └── worker/
     ├── src/index.js
     └── wrangler.toml.example
 ```
+
+Uzantıyı tarayıcıya yüklemeden denemek için `node dev/server.mjs` çalıştırıp `http://localhost:5178` adresini açın; veriler yalnız o sayfanın `localStorage` alanında kalır.
+
+Paketlenmemiş kurulumda klasördeki dosyalar yenilenince **Ayarlar → Güncelle** yeni sürümü yükler; kayıtlı siteler korunur.
 
 Uzantı yalnızca `storage` ve favicon erişimini zorunlu ister. `topSites`, `bookmarks` ve yapılandırılan Worker host izni, ilgili özellik ilk kez kullanıcı tarafından çalıştırıldığında isteğe bağlı olarak talep edilir.
 

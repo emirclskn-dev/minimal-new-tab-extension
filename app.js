@@ -25,27 +25,15 @@ const DEFAULT_DATA = {
   version: 1,
   categories: [
     {
-      id: "cat-baslangic",
-      name: "Başlangıç",
+      id: "cat-siteler",
+      name: "Siteler",
       sites: [
         { id: "site-gmail", name: "Gmail", url: "https://mail.google.com" },
         { id: "site-drive", name: "Google Drive", url: "https://drive.google.com" },
-        { id: "site-calendar", name: "Takvim", url: "https://calendar.google.com" }
-      ]
-    },
-    {
-      id: "cat-uretim",
-      name: "Üretim",
-      sites: [
+        { id: "site-calendar", name: "Takvim", url: "https://calendar.google.com" },
         { id: "site-github", name: "GitHub", url: "https://github.com" },
         { id: "site-figma", name: "Figma", url: "https://figma.com" },
-        { id: "site-notion", name: "Notion", url: "https://notion.so" }
-      ]
-    },
-    {
-      id: "cat-okuma",
-      name: "Okuma",
-      sites: [
+        { id: "site-notion", name: "Notion", url: "https://notion.so" },
         { id: "site-medium", name: "Medium", url: "https://medium.com" },
         { id: "site-hn", name: "Hacker News", url: "https://news.ycombinator.com" }
       ]
@@ -55,7 +43,7 @@ const DEFAULT_DATA = {
 
 const state = {
   data: structuredClone(DEFAULT_DATA),
-  view: "list",
+  view: "icon",
   themePreference: "system",
   settings: { searchVisible: true, cardSize: "medium", solidBackground: "" },
   background: null,
@@ -192,7 +180,7 @@ async function loadState() {
 }
 
 function readPreferences(stored) {
-  state.view = stored[VIEW_KEY] === "icon" ? "icon" : "list";
+  state.view = stored[VIEW_KEY] === "list" ? "list" : "icon";
   state.themePreference = ["light", "dark"].includes(stored[THEME_KEY]) ? stored[THEME_KEY] : "system";
   const savedSettings = stored[SETTINGS_KEY] || {};
   state.settings = {
@@ -582,18 +570,12 @@ async function submitEditor(event) {
   }
 }
 
-// returnValue, Escape ile kapanışta sıfırlanmaz; önceki onay yeni pencereye taşınmasın.
-function openChoiceDialog(dialog) {
-  dialog.returnValue = "";
-  dialog.showModal();
-}
-
 function requestCategoryDelete(categoryId) {
   const category = state.data.categories.find((item) => item.id === categoryId);
   state.pendingDelete = { type: "category", categoryId };
   els.confirmTitle.textContent = `“${category.name}” silinsin mi?`;
   els.confirmCopy.textContent = category.sites.length ? `Bu kategorideki ${category.sites.length} site de silinecek. Bu işlem geri alınamaz.` : "Bu işlem geri alınamaz.";
-  openChoiceDialog(els.confirmDialog);
+  els.confirmDialog.showModal();
 }
 
 function requestSiteDelete(categoryId, siteId) {
@@ -602,7 +584,7 @@ function requestSiteDelete(categoryId, siteId) {
   state.pendingDelete = { type: "site", categoryId, siteId };
   els.confirmTitle.textContent = `“${site.name}” silinsin mi?`;
   els.confirmCopy.textContent = "Bağlantı bu kategoriden kaldırılacak.";
-  openChoiceDialog(els.confirmDialog);
+  els.confirmDialog.showModal();
 }
 
 async function confirmDelete() {
@@ -1138,7 +1120,7 @@ function requestJsonImport(categories) {
   const siteCount = categories.reduce((total, category) => total + category.sites.length, 0);
   state.pendingImport = categories;
   els.importCopy.textContent = `Dosyada ${categories.length} kategori ve ${siteCount} site var. “Ekle” mevcut düzeni korur ve kayıtlı siteleri atlar; “Değiştir” mevcut düzenin yerine geçer.`;
-  openChoiceDialog(els.importDialog);
+  els.importDialog.showModal();
 }
 
 async function finishJsonImport(mode) {
@@ -1213,7 +1195,8 @@ function bindGlobalEvents() {
   els.settingsRecovery.addEventListener("click", exportRecovery);
   // Kayıtlı siteler chrome.storage'da kalır; yalnız eklenti dosyaları yeniden yüklenir.
   els.updateButton.addEventListener("click", () => chrome.runtime.reload());
-  els.importDialog.addEventListener("close", () => finishJsonImport(els.importDialog.returnValue));
+  // Seçim, basılan düğmeden okunur: Escape form göndermez ve returnValue eski onayı taşıyabilir.
+  els.importDialog.querySelector("form").addEventListener("submit", (event) => finishJsonImport(event.submitter?.value));
   els.backgroundSearch.addEventListener("click", searchBackgrounds);
   els.backgroundQuery.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -1236,8 +1219,8 @@ function bindGlobalEvents() {
   els.editorForm.addEventListener("submit", submitEditor);
   els.dialogClose.addEventListener("click", closeEditor);
   els.dialogCancel.addEventListener("click", closeEditor);
-  els.confirmDialog.addEventListener("close", () => {
-    if (els.confirmDialog.returnValue === "confirm") confirmDelete();
+  els.confirmDialog.querySelector("form").addEventListener("submit", (event) => {
+    if (event.submitter?.value === "confirm") confirmDelete();
     else state.pendingDelete = null;
   });
   document.addEventListener("click", (event) => {

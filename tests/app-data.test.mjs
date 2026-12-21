@@ -11,6 +11,7 @@ const RECOVERY_KEY = "eclabsNewTabRecovery";
 
 function stubElement() {
   const listeners = {};
+  const children = new Map();
   return {
     listeners,
     dataset: {},
@@ -20,7 +21,10 @@ function stubElement() {
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     addEventListener(type, listener) { listeners[type] = listener; },
     setAttribute() {},
-    querySelector: () => stubElement(),
+    querySelector(selector) {
+      if (!children.has(selector)) children.set(selector, stubElement());
+      return children.get(selector);
+    },
     append() {},
     remove() {},
     focus() {},
@@ -109,12 +113,21 @@ test("Escape, önceki silme onayını yeni pencereye taşımaz", async () => {
   const browser = createBrowser({ [DATA_KEY]: layout(category("a", "bir", "iki")) });
   const tab = await browser.openTab();
   const dialog = tab.element("#confirm-dialog");
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
   dialog.returnValue = "confirm";
   tab.app.requestSiteDelete("a", "iki");
-  dialog.listeners.close();
-  await new Promise((resolve) => setImmediate(resolve));
+  dialog.listeners.close?.();
+  await settle();
   assert.deepEqual(siteIds(browser.store[DATA_KEY]), ["bir", "iki"]);
-  assert.equal(tab.state.pendingDelete, null);
+  tab.app.requestSiteDelete("a", "bir");
+  dialog.querySelector("form").listeners.submit({ submitter: { value: "confirm" } });
+  await settle();
+  assert.deepEqual(siteIds(browser.store[DATA_KEY]), ["iki"]);
+});
+
+test("ilk açılış ikon görünümüdür, kayıtlı liste seçimi korunur", async () => {
+  assert.equal((await createBrowser().openTab()).state.view, "icon");
+  assert.equal((await createBrowser({ eclabsNewTabView: "list" }).openTab()).state.view, "list");
 });
 
 test("bozuk site atlanır, sağlam kayıtlar ve ham veri korunur", async () => {
