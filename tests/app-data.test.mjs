@@ -50,13 +50,14 @@ function createBrowser(initial = {}) {
     }
   };
 
-  async function openTab({ receivesEvents = true } = {}) {
+  async function openTab({ receivesEvents = true, diskVersion = "1.0.0" } = {}) {
     const elements = new Map();
     const element = (selector) => {
       if (!elements.has(selector)) elements.set(selector, stubElement());
       return elements.get(selector);
     };
     const context = vm.createContext({
+      fetch: async () => ({ json: async () => ({ version: diskVersion }) }),
       URL, structuredClone, crypto, console, clearTimeout() {}, setTimeout: () => 0,
       requestAnimationFrame() {},
       matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -70,7 +71,7 @@ function createBrowser(initial = {}) {
         }
       },
       chrome: {
-        runtime: { getURL: () => "chrome-extension://test/" },
+        runtime: { getURL: () => "chrome-extension://test/", getManifest: () => ({ version: "1.0.0" }) },
         storage: { local, onChanged: { addListener: (watcher) => { if (receivesEvents) watchers.push(watcher); } } }
       },
       document: {
@@ -170,4 +171,13 @@ test("kategori adıyla arama kategorinin bütün sitelerini gösterir", async ()
   const [match, ...rest] = app.filteredCategories();
   assert.equal(match.sites.length, 2);
   assert.equal(rest.length, 0);
+});
+
+test("Güncelle düğmesi yalnız klasördeki sürüm farklıysa görünür", async () => {
+  const current = await createBrowser().openTab();
+  await current.app.checkForUpdate();
+  assert.equal(current.element("#update-button").hidden, true);
+  const outdated = await createBrowser().openTab({ diskVersion: "1.1.0" });
+  await outdated.app.checkForUpdate();
+  assert.equal(outdated.element("#update-button").hidden, false);
 });

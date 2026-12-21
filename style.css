@@ -313,6 +313,7 @@ kbd { min-width: 22px; padding: 2px 6px; border: 1px solid var(--border); border
 .dialog-intro { margin: -8px 0 20px; color: var(--text-secondary); line-height: 1.6; }
 
 .setting-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.update-row { cursor: default; }
 .setting-row > span:first-child { display: grid; gap: 4px; }
 .setting-row strong, .source-button strong { font-size: 13px; }
 .setting-row small, .source-button small { color: var(--text-secondary); font-size: 11px; line-height: 1.45; }

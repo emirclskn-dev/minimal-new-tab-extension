@@ -76,6 +76,8 @@
       <a href="https://eclabs.tr" target="_blank" rel="noopener noreferrer">eclabs.tr</a>
       <span aria-hidden="true">·</span>
       <span>MIT Lisansı</span>
+      <span aria-hidden="true">·</span>
+      <span id="app-version"></span>
     </footer>
 
     <aside id="background-attribution" class="background-attribution" aria-label="Arka plan fotoğrafı bilgisi" hidden>
@@ -140,6 +142,11 @@
           <button class="icon-button dialog-x" type="button" aria-label="Ayarları kapat">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
+        </div>
+
+        <div class="setting-row update-row">
+          <span><strong>Sürüm</strong><small id="update-status" role="status"></small></span>
+          <button class="primary-button" id="update-button" type="button" hidden>Güncelle</button>
         </div>
 
         <label class="setting-row" for="search-visible">

@@ -104,6 +104,9 @@ const els = {
   settingsImport: document.querySelector("#settings-import-button"),
   settingsExport: document.querySelector("#settings-export-button"),
   settingsRecovery: document.querySelector("#settings-recovery-button"),
+  appVersion: document.querySelector("#app-version"),
+  updateStatus: document.querySelector("#update-status"),
+  updateButton: document.querySelector("#update-button"),
   importDialog: document.querySelector("#import-dialog"),
   importCopy: document.querySelector("#import-copy"),
   backgroundLayer: document.querySelector("#background-layer"),
@@ -747,6 +750,22 @@ async function toggleView() {
   await chrome.storage.local.set({ [VIEW_KEY]: state.view });
 }
 
+// Tarayıcı açılışta okuduğu manifesti kullanır; klasördeki dosya daha yeni olabilir.
+// İstek eklentinin kendi dosyasına gider, ağ kullanılmaz.
+async function checkForUpdate() {
+  const current = chrome.runtime.getManifest().version;
+  els.updateButton.hidden = true;
+  try {
+    const response = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" });
+    const { version } = await response.json();
+    const available = Boolean(version) && version !== current;
+    els.updateButton.hidden = !available;
+    els.updateStatus.textContent = available ? `${version} hazır. Yüklü sürüm: ${current}.` : `${current} yüklü, güncel.`;
+  } catch {
+    els.updateStatus.textContent = `${current} yüklü. Güncelleme denetlenemedi.`;
+  }
+}
+
 async function openSettings() {
   els.searchVisible.checked = state.settings.searchVisible;
   const selectedSize = els.settingsForm.querySelector(`input[name="cardSize"][value="${state.settings.cardSize}"]`);
@@ -754,6 +773,7 @@ async function openSettings() {
   const selectedTheme = els.settingsForm.querySelector(`input[name="theme"][value="${state.themePreference}"]`);
   if (selectedTheme) selectedTheme.checked = true;
   els.settingsDialog.showModal();
+  checkForUpdate();
   const stored = await chrome.storage.local.get(RECOVERY_KEY);
   els.settingsRecovery.hidden = !stored[RECOVERY_KEY];
 }
@@ -1191,6 +1211,8 @@ function bindGlobalEvents() {
   });
   els.settingsExport.addEventListener("click", exportData);
   els.settingsRecovery.addEventListener("click", exportRecovery);
+  // Kayıtlı siteler chrome.storage'da kalır; yalnız eklenti dosyaları yeniden yüklenir.
+  els.updateButton.addEventListener("click", () => chrome.runtime.reload());
   els.importDialog.addEventListener("close", () => finishJsonImport(els.importDialog.returnValue));
   els.backgroundSearch.addEventListener("click", searchBackgrounds);
   els.backgroundQuery.addEventListener("keydown", (event) => {
@@ -1241,5 +1263,6 @@ function bindGlobalEvents() {
   });
 }
 
+els.appVersion.textContent = `v${chrome.runtime.getManifest().version}`;
 bindGlobalEvents();
 loadState();
