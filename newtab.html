@@ -34,10 +34,10 @@
         <button class="icon-button" id="settings-button" type="button" aria-label="Görünüm ayarları" title="Görünüm ayarları">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
         </button>
-        <button class="view-toggle" id="view-button" type="button" aria-label="İkon görünümüne geç" title="Görünümü değiştir (V)">
+        <button class="view-toggle" id="view-button" type="button" aria-label="Liste görünümüne geç" title="Görünümü değiştir (V)">
           <svg class="list-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
           <svg class="grid-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
-          <span id="view-label">Liste</span>
+          <span id="view-label">İkon</span>
         </button>
         <span class="actions-divider" aria-hidden="true"></span>
         <a
@@ -76,6 +76,8 @@
       <a href="https://eclabs.tr" target="_blank" rel="noopener noreferrer">eclabs.tr</a>
       <span aria-hidden="true">·</span>
       <span>MIT Lisansı</span>
+      <span aria-hidden="true">·</span>
+      <span id="app-version"></span>
     </footer>
 
     <aside id="background-attribution" class="background-attribution" aria-label="Arka plan fotoğrafı bilgisi" hidden>
@@ -117,6 +119,19 @@
       </form>
     </dialog>
 
+    <dialog id="import-dialog" class="dialog" aria-labelledby="import-title">
+      <form method="dialog">
+        <p class="eyebrow">JSON içe aktarma</p>
+        <h2 id="import-title">Mevcut düzene ne yapılsın?</h2>
+        <p id="import-copy" class="confirm-copy"></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" value="cancel">Vazgeç</button>
+          <button class="danger-button" value="replace">Değiştir</button>
+          <button class="primary-button" value="append">Ekle</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="settings-dialog" class="dialog settings-dialog">
       <form id="settings-form" method="dialog">
         <div class="dialog-heading">
@@ -129,11 +144,25 @@
           </button>
         </div>
 
+        <div class="setting-row update-row">
+          <span><strong>Sürüm</strong><small id="update-status" role="status"></small></span>
+          <button class="primary-button" id="update-button" type="button" hidden>Güncelle</button>
+        </div>
+
         <label class="setting-row" for="search-visible">
           <span><strong>Arama çubuğu</strong><small>Yeni sekmede aramayı göster.</small></span>
           <input class="switch-input" id="search-visible" name="searchVisible" type="checkbox">
           <span class="switch" aria-hidden="true"></span>
         </label>
+
+        <fieldset class="setting-group">
+          <legend>Tema</legend>
+          <div class="segmented-control">
+            <label><input type="radio" name="theme" value="system"><span>Sistem</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Açık</span></label>
+            <label><input type="radio" name="theme" value="dark"><span>Koyu</span></label>
+          </div>
+        </fieldset>
 
         <fieldset class="setting-group">
           <legend>İkon kartı boyutu</legend>
@@ -151,6 +180,7 @@
             <button class="secondary-button" id="settings-browser-import-button" type="button">Brave’den siteleri al</button>
             <button class="secondary-button" id="settings-import-button" type="button">JSON / HTML içe aktar</button>
             <button class="secondary-button" id="settings-export-button" type="button">JSON dışa aktar</button>
+            <button class="secondary-button" id="settings-recovery-button" type="button" hidden>Kurtarma kopyasını indir</button>
           </div>
           <p>Brave’den kaydedilmiş New Tab HTML dosyaları desteklenir.</p>
         </div>
