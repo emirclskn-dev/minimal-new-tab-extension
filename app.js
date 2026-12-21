@@ -6,6 +6,10 @@ const VIEW_KEY = "eclabsNewTabView";
 const THEME_KEY = "eclabsNewTabTheme";
 const SETTINGS_KEY = "eclabsNewTabSettings";
 const BACKGROUND_KEY = "eclabsBackground";
+const RECOVERY_KEY = "eclabsNewTabRecovery";
+const PREFERENCE_KEYS = [VIEW_KEY, THEME_KEY, SETTINGS_KEY, BACKGROUND_KEY];
+const DATA_LOCK = "eclabs-new-tab-data";
+const systemDarkQuery = matchMedia("(prefers-color-scheme: dark)");
 const PEXELS_PROXY_URL = "https://launch-api.eclabs.tr";
 const SOLID_BACKGROUNDS = [
   { name: "Gece", color: "#080a09" },
@@ -52,14 +56,16 @@ const DEFAULT_DATA = {
 const state = {
   data: structuredClone(DEFAULT_DATA),
   view: "list",
-  theme: "light",
+  themePreference: "system",
   settings: { searchVisible: true, cardSize: "medium", solidBackground: "" },
   background: null,
   backgroundResults: [],
   query: "",
   editor: null,
   pendingDelete: null,
+  pendingImport: null,
   drag: null,
+  renderPending: false,
   toastTimer: null
 };
 
@@ -97,6 +103,9 @@ const els = {
   settingsBrowserImport: document.querySelector("#settings-browser-import-button"),
   settingsImport: document.querySelector("#settings-import-button"),
   settingsExport: document.querySelector("#settings-export-button"),
+  settingsRecovery: document.querySelector("#settings-recovery-button"),
+  importDialog: document.querySelector("#import-dialog"),
+  importCopy: document.querySelector("#import-copy"),
   backgroundLayer: document.querySelector("#background-layer"),
   backgroundAttribution: document.querySelector("#background-attribution"),
   photographerLink: document.querySelector("#photographer-link"),
@@ -169,26 +178,64 @@ function sanitizeData(input) {
 }
 
 async function loadState() {
-  const stored = await chrome.storage.local.get([STORAGE_KEY, VIEW_KEY, THEME_KEY, SETTINGS_KEY, BACKGROUND_KEY]);
-  if (stored[STORAGE_KEY]) {
-    try {
-      state.data = sanitizeStoredData(stored[STORAGE_KEY]);
-    } catch {
-      state.data = structuredClone(DEFAULT_DATA);
-      showToast("Kayıtlı veri okunamadı; örnek düzen açıldı.");
-    }
-  }
-  state.view = stored[VIEW_KEY] === "icon" ? "icon" : "list";
-  const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
-  state.theme = ["light", "dark"].includes(stored[THEME_KEY]) ? stored[THEME_KEY] : (systemDark ? "dark" : "light");
-  const savedSettings = stored[SETTINGS_KEY] || {};
-  state.settings.searchVisible = savedSettings.searchVisible !== false;
-  state.settings.cardSize = ["small", "medium", "large"].includes(savedSettings.cardSize) ? savedSettings.cardSize : "medium";
-  state.settings.solidBackground = normalizeHexColor(savedSettings.solidBackground);
-  state.background = sanitizeBackground(stored[BACKGROUND_KEY]);
+  const stored = await chrome.storage.local.get([STORAGE_KEY, ...PREFERENCE_KEYS]);
+  const { data, damaged } = readStoredData(stored[STORAGE_KEY]);
+  state.data = data;
+  readPreferences(stored);
   applyPreferences();
   applyBackground();
   render();
+  if (damaged) await repairStoredData();
+}
+
+function readPreferences(stored) {
+  state.view = stored[VIEW_KEY] === "icon" ? "icon" : "list";
+  state.themePreference = ["light", "dark"].includes(stored[THEME_KEY]) ? stored[THEME_KEY] : "system";
+  const savedSettings = stored[SETTINGS_KEY] || {};
+  state.settings = {
+    searchVisible: savedSettings.searchVisible !== false,
+    cardSize: ["small", "medium", "large"].includes(savedSettings.cardSize) ? savedSettings.cardSize : "medium",
+    solidBackground: normalizeHexColor(savedSettings.solidBackground)
+  };
+  state.background = sanitizeBackground(stored[BACKGROUND_KEY]);
+}
+
+async function repairStoredData() {
+  try {
+    // Boş değişiklik: updateData ham veriyi kurtarma kopyasına alıp temiz veriyi yazar.
+    await updateData(() => {});
+    showToast("Bozuk kayıtlar atlandı. Asıl veriyi ayarlardan indirebilirsin.");
+  } catch {
+    showToast("Bozuk kayıtlar atlandı; kayıtlı veriye dokunulmadı.");
+  }
+}
+
+// Diğer yeni sekmelerde yapılan değişiklikleri bu sekmeye yansıtır.
+function handleStorageChange(changes, area) {
+  if (area !== "local") return;
+  if (changes[STORAGE_KEY]) {
+    const { data } = readStoredData(changes[STORAGE_KEY].newValue);
+    if (JSON.stringify(data) !== JSON.stringify(state.data)) {
+      state.data = data;
+      // Sürükleme sürerken DOM'u yenilemek işlemi yarıda keser; bitince yenilenir.
+      if (state.drag) state.renderPending = true;
+      else render();
+    }
+  }
+  if (PREFERENCE_KEYS.some((key) => key in changes)) syncPreferences();
+}
+
+async function syncPreferences() {
+  const stored = await chrome.storage.local.get(PREFERENCE_KEYS);
+  const backgroundBefore = JSON.stringify([state.background, state.settings.solidBackground]);
+  readPreferences(stored);
+  applyPreferences();
+  if (JSON.stringify([state.background, state.settings.solidBackground]) !== backgroundBefore) applyBackground();
+  if (!state.settings.searchVisible && state.query) {
+    state.query = "";
+    els.search.value = "";
+    render();
+  }
 }
 
 function httpsUrl(value) {
@@ -262,29 +309,70 @@ function applyBackground() {
   image.src = selected.imageUrl;
 }
 
-function sanitizeStoredData(input) {
-  if (!input || !Array.isArray(input.categories)) throw new Error("invalid data");
-  return {
-    version: 1,
-    categories: input.categories.map((category) => ({
-      id: String(category.id || uid("cat")),
+// Bozuk kayıtlar tek tek atlanır; biri yüzünden bütün düzen kaybedilmez.
+function readStoredData(raw) {
+  if (raw === undefined) return { data: structuredClone(DEFAULT_DATA), damaged: false };
+  if (!raw || !Array.isArray(raw.categories)) return { data: structuredClone(DEFAULT_DATA), damaged: true };
+  let damaged = false;
+  const categories = [];
+  raw.categories.forEach((category, categoryIndex) => {
+    if (!category || typeof category !== "object") {
+      damaged = true;
+      return;
+    }
+    if (!Array.isArray(category.sites)) damaged = true;
+    const sites = [];
+    (Array.isArray(category.sites) ? category.sites : []).forEach((site, siteIndex) => {
+      try {
+        sites.push({
+          id: String(site.id || `site-${categoryIndex}-${siteIndex}`),
+          name: String(site.name || "İsimsiz site").slice(0, 120),
+          url: normalizeUrl(String(site.url || ""))
+        });
+      } catch {
+        damaged = true;
+      }
+    });
+    categories.push({
+      id: String(category.id || `cat-${categoryIndex}`),
       name: String(category.name || "İsimsiz kategori").slice(0, 80),
-      sites: Array.isArray(category.sites) ? category.sites.map((site) => ({
-        id: String(site.id || uid("site")),
-        name: String(site.name || "İsimsiz site").slice(0, 120),
-        url: normalizeUrl(String(site.url || ""))
-      })) : []
-    }))
-  };
+      sites
+    });
+  });
+  return { data: { version: 1, categories }, damaged };
 }
 
-function persistData() {
-  return chrome.storage.local.set({ [STORAGE_KEY]: state.data });
+// Her değişiklik kilit altında, depodaki en güncel verinin üzerine uygulanır;
+// böylece eski kalmış bir sekme diğer sekmelerin kayıtlarını ezmez.
+function updateData(mutate) {
+  return navigator.locks.request(DATA_LOCK, async () => {
+    const raw = (await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY];
+    const { data, damaged } = readStoredData(raw);
+    const result = mutate(data);
+    const changes = { [STORAGE_KEY]: data };
+    if (damaged) changes[RECOVERY_KEY] = { savedAt: new Date().toISOString(), data: raw };
+    await chrome.storage.local.set(changes);
+    state.data = data;
+    return result;
+  });
+}
+
+function findCategory(data, categoryId) {
+  const category = data.categories.find((item) => item.id === categoryId);
+  if (!category) throw new Error("Bu kategori başka bir sekmede silinmiş.");
+  return category;
+}
+
+function findSite(category, siteId) {
+  const site = category.sites.find((item) => item.id === siteId);
+  if (!site) throw new Error("Bu site başka bir sekmede silinmiş veya taşınmış.");
+  return site;
 }
 
 function applyPreferences() {
   document.documentElement.dataset.view = state.view;
-  document.documentElement.dataset.theme = state.theme;
+  const systemTheme = systemDarkQuery.matches ? "dark" : "light";
+  document.documentElement.dataset.theme = state.themePreference === "system" ? systemTheme : state.themePreference;
   document.documentElement.dataset.cardSize = state.settings.cardSize;
   document.documentElement.dataset.searchVisible = String(state.settings.searchVisible);
   els.searchBox.setAttribute("aria-hidden", String(!state.settings.searchVisible));
@@ -296,15 +384,16 @@ function applyPreferences() {
 function filteredCategories() {
   const query = state.query.trim().toLocaleLowerCase("tr-TR");
   if (!query) return state.data.categories;
+  const matches = (text) => text.toLocaleLowerCase("tr-TR").includes(query);
   return state.data.categories
-    .map((category) => ({
-      ...category,
-      sites: category.sites.filter((site) => `${site.name} ${site.url}`.toLocaleLowerCase("tr-TR").includes(query))
-    }))
-    .filter((category) => category.name.toLocaleLowerCase("tr-TR").includes(query) || category.sites.length > 0);
+    .map((category) => (matches(category.name)
+      ? category
+      : { ...category, sites: category.sites.filter((site) => matches(`${site.name} ${site.url}`)) }))
+    .filter((category) => matches(category.name) || category.sites.length > 0);
 }
 
 function render() {
+  state.renderPending = false;
   const categories = filteredCategories();
   const hasData = state.data.categories.length > 0;
   const isSearching = Boolean(state.query.trim());
@@ -459,6 +548,7 @@ function closeEditor() {
 async function submitEditor(event) {
   event.preventDefault();
   if (!state.editor) return;
+  const editor = state.editor;
   const form = new FormData(els.editorForm);
   const name = String(form.get("name") || "").trim();
   if (!name) {
@@ -466,23 +556,21 @@ async function submitEditor(event) {
     return;
   }
   try {
-    if (state.editor.type === "category") {
-      if (state.editor.categoryId) {
-        state.data.categories.find((item) => item.id === state.editor.categoryId).name = name.slice(0, 80);
-      } else {
-        state.data.categories.push({ id: uid("cat"), name: name.slice(0, 80), sites: [] });
-      }
+    if (editor.type === "category") {
+      const categoryName = name.slice(0, 80);
+      await updateData((data) => {
+        if (editor.categoryId) findCategory(data, editor.categoryId).name = categoryName;
+        else data.categories.push({ id: uid("cat"), name: categoryName, sites: [] });
+      });
     } else {
-      const category = state.data.categories.find((item) => item.id === state.editor.categoryId);
+      const siteName = name.slice(0, 120);
       const url = normalizeUrl(String(form.get("url") || ""));
-      if (state.editor.siteId) {
-        const site = category.sites.find((item) => item.id === state.editor.siteId);
-        Object.assign(site, { name: name.slice(0, 120), url });
-      } else {
-        category.sites.push({ id: uid("site"), name: name.slice(0, 120), url });
-      }
+      await updateData((data) => {
+        const category = findCategory(data, editor.categoryId);
+        if (editor.siteId) Object.assign(findSite(category, editor.siteId), { name: siteName, url });
+        else category.sites.push({ id: uid("site"), name: siteName, url });
+      });
     }
-    await persistData();
     closeEditor();
     render();
     showToast("Değişiklik kaydedildi.");
@@ -491,12 +579,18 @@ async function submitEditor(event) {
   }
 }
 
+// returnValue, Escape ile kapanışta sıfırlanmaz; önceki onay yeni pencereye taşınmasın.
+function openChoiceDialog(dialog) {
+  dialog.returnValue = "";
+  dialog.showModal();
+}
+
 function requestCategoryDelete(categoryId) {
   const category = state.data.categories.find((item) => item.id === categoryId);
   state.pendingDelete = { type: "category", categoryId };
   els.confirmTitle.textContent = `“${category.name}” silinsin mi?`;
   els.confirmCopy.textContent = category.sites.length ? `Bu kategorideki ${category.sites.length} site de silinecek. Bu işlem geri alınamaz.` : "Bu işlem geri alınamaz.";
-  els.confirmDialog.showModal();
+  openChoiceDialog(els.confirmDialog);
 }
 
 function requestSiteDelete(categoryId, siteId) {
@@ -505,22 +599,37 @@ function requestSiteDelete(categoryId, siteId) {
   state.pendingDelete = { type: "site", categoryId, siteId };
   els.confirmTitle.textContent = `“${site.name}” silinsin mi?`;
   els.confirmCopy.textContent = "Bağlantı bu kategoriden kaldırılacak.";
-  els.confirmDialog.showModal();
+  openChoiceDialog(els.confirmDialog);
 }
 
 async function confirmDelete() {
   if (!state.pendingDelete) return;
   const pending = state.pendingDelete;
-  if (pending.type === "category") {
-    state.data.categories = state.data.categories.filter((item) => item.id !== pending.categoryId);
-  } else {
-    const category = state.data.categories.find((item) => item.id === pending.categoryId);
-    category.sites = category.sites.filter((item) => item.id !== pending.siteId);
-  }
   state.pendingDelete = null;
-  await persistData();
+  try {
+    await updateData((data) => {
+      if (pending.type === "category") {
+        data.categories = data.categories.filter((item) => item.id !== pending.categoryId);
+        return;
+      }
+      const category = findCategory(data, pending.categoryId);
+      category.sites = category.sites.filter((item) => item.id !== pending.siteId);
+    });
+    showToast("Silindi.");
+  } catch (error) {
+    showToast(`Silinemedi: ${error.message}`);
+  }
   render();
-  showToast("Silindi.");
+}
+
+async function applyDrop(move) {
+  try {
+    await updateData(move);
+  } catch (error) {
+    showToast(`Taşınamadı: ${error.message}`);
+  }
+  state.drag = null;
+  render();
 }
 
 function bindDragAndDrop() {
@@ -535,16 +644,16 @@ function bindDragAndDrop() {
     category.addEventListener("dragover", (event) => {
       if (state.drag?.type !== "category" || state.drag.id === category.dataset.categoryId) return;
       event.preventDefault();
-      category.classList.add("drop-before");
+      const order = state.data.categories.map((item) => item.id);
+      const movesDown = order.indexOf(state.drag.id) < order.indexOf(category.dataset.categoryId);
+      category.classList.add(movesDown ? "drop-after" : "drop-before");
     });
-    category.addEventListener("dragleave", () => category.classList.remove("drop-before"));
-    category.addEventListener("drop", async (event) => {
+    category.addEventListener("dragleave", () => category.classList.remove("drop-before", "drop-after"));
+    category.addEventListener("drop", (event) => {
       if (state.drag?.type !== "category") return;
       event.preventDefault();
-      moveCategory(state.drag.id, category.dataset.categoryId);
-      await persistData();
-      resetDrag();
-      render();
+      const { id } = state.drag;
+      applyDrop((data) => moveCategory(data, id, category.dataset.categoryId));
     });
     category.addEventListener("dragend", resetDrag);
   });
@@ -565,14 +674,12 @@ function bindDragAndDrop() {
       item.classList.add("drop-target");
     });
     item.addEventListener("dragleave", () => item.classList.remove("drop-target"));
-    item.addEventListener("drop", async (event) => {
+    item.addEventListener("drop", (event) => {
       if (state.drag?.type !== "site") return;
       event.preventDefault();
       event.stopPropagation();
-      swapSites(state.drag.categoryId, state.drag.id, item.dataset.categoryId, item.dataset.siteId);
-      await persistData();
-      resetDrag();
-      render();
+      const { id, categoryId } = state.drag;
+      applyDrop((data) => swapSites(data, categoryId, id, item.dataset.categoryId, item.dataset.siteId));
     });
     item.addEventListener("dragend", resetDrag);
   });
@@ -581,39 +688,36 @@ function bindDragAndDrop() {
     list.addEventListener("dragover", (event) => {
       if (state.drag?.type === "site" && !event.target.closest(".site-item")) event.preventDefault();
     });
-    list.addEventListener("drop", async (event) => {
+    list.addEventListener("drop", (event) => {
       if (state.drag?.type !== "site" || event.target.closest(".site-item")) return;
       event.preventDefault();
-      moveSite(state.drag.categoryId, state.drag.id, list.dataset.categoryId, null);
-      await persistData();
-      resetDrag();
-      render();
+      const { id, categoryId } = state.drag;
+      applyDrop((data) => moveSite(data, categoryId, id, list.dataset.categoryId));
     });
   });
 }
 
-function moveCategory(sourceId, targetId) {
-  const sourceIndex = state.data.categories.findIndex((item) => item.id === sourceId);
-  const targetIndex = state.data.categories.findIndex((item) => item.id === targetId);
+// Aşağı taşınan kategori hedefin arkasına, yukarı taşınan önüne yerleşir.
+function moveCategory(data, sourceId, targetId) {
+  const sourceIndex = data.categories.findIndex((item) => item.id === sourceId);
+  const targetIndex = data.categories.findIndex((item) => item.id === targetId);
   if (sourceIndex < 0 || targetIndex < 0) return;
-  const [category] = state.data.categories.splice(sourceIndex, 1);
-  const adjustedTarget = state.data.categories.findIndex((item) => item.id === targetId);
-  state.data.categories.splice(adjustedTarget, 0, category);
+  const [category] = data.categories.splice(sourceIndex, 1);
+  data.categories.splice(targetIndex, 0, category);
 }
 
-function moveSite(sourceCategoryId, siteId, targetCategoryId, targetSiteId) {
-  const sourceCategory = state.data.categories.find((item) => item.id === sourceCategoryId);
-  const targetCategory = state.data.categories.find((item) => item.id === targetCategoryId);
+function moveSite(data, sourceCategoryId, siteId, targetCategoryId) {
+  const sourceCategory = data.categories.find((item) => item.id === sourceCategoryId);
+  const targetCategory = data.categories.find((item) => item.id === targetCategoryId);
   const sourceIndex = sourceCategory?.sites.findIndex((item) => item.id === siteId) ?? -1;
   if (sourceIndex < 0 || !targetCategory) return;
   const [site] = sourceCategory.sites.splice(sourceIndex, 1);
-  const targetIndex = targetSiteId ? targetCategory.sites.findIndex((item) => item.id === targetSiteId) : targetCategory.sites.length;
-  targetCategory.sites.splice(targetIndex < 0 ? targetCategory.sites.length : targetIndex, 0, site);
+  targetCategory.sites.push(site);
 }
 
-function swapSites(sourceCategoryId, siteId, targetCategoryId, targetSiteId) {
-  const sourceCategory = state.data.categories.find((item) => item.id === sourceCategoryId);
-  const targetCategory = state.data.categories.find((item) => item.id === targetCategoryId);
+function swapSites(data, sourceCategoryId, siteId, targetCategoryId, targetSiteId) {
+  const sourceCategory = data.categories.find((item) => item.id === sourceCategoryId);
+  const targetCategory = data.categories.find((item) => item.id === targetCategoryId);
   const sourceIndex = sourceCategory?.sites.findIndex((item) => item.id === siteId) ?? -1;
   const targetIndex = targetCategory?.sites.findIndex((item) => item.id === targetSiteId) ?? -1;
   if (sourceIndex < 0 || targetIndex < 0 || !sourceCategory || !targetCategory) return;
@@ -633,7 +737,8 @@ function swapSites(sourceCategoryId, siteId, targetCategoryId, targetSiteId) {
 
 function resetDrag() {
   state.drag = null;
-  document.querySelectorAll(".dragging, .drop-before, .drop-target").forEach((item) => item.classList.remove("dragging", "drop-before", "drop-target"));
+  document.querySelectorAll(".dragging, .drop-before, .drop-after, .drop-target").forEach((item) => item.classList.remove("dragging", "drop-before", "drop-after", "drop-target"));
+  if (state.renderPending) render();
 }
 
 async function toggleView() {
@@ -642,11 +747,15 @@ async function toggleView() {
   await chrome.storage.local.set({ [VIEW_KEY]: state.view });
 }
 
-function openSettings() {
+async function openSettings() {
   els.searchVisible.checked = state.settings.searchVisible;
   const selectedSize = els.settingsForm.querySelector(`input[name="cardSize"][value="${state.settings.cardSize}"]`);
   if (selectedSize) selectedSize.checked = true;
+  const selectedTheme = els.settingsForm.querySelector(`input[name="theme"][value="${state.themePreference}"]`);
+  if (selectedTheme) selectedTheme.checked = true;
   els.settingsDialog.showModal();
+  const stored = await chrome.storage.local.get(RECOVERY_KEY);
+  els.settingsRecovery.hidden = !stored[RECOVERY_KEY];
 }
 
 async function saveSettings(event) {
@@ -657,11 +766,12 @@ async function saveSettings(event) {
     cardSize: ["small", "medium", "large"].includes(form.get("cardSize")) ? form.get("cardSize") : "medium",
     solidBackground: state.settings.solidBackground
   };
+  state.themePreference = ["light", "dark"].includes(form.get("theme")) ? form.get("theme") : "system";
   if (!state.settings.searchVisible) {
     state.query = "";
     els.search.value = "";
   }
-  await chrome.storage.local.set({ [SETTINGS_KEY]: state.settings });
+  await chrome.storage.local.set({ [SETTINGS_KEY]: state.settings, [THEME_KEY]: state.themePreference });
   applyPreferences();
   render();
   els.settingsDialog.close();
@@ -877,23 +987,44 @@ function bookmarkCategories(tree) {
   return categories;
 }
 
-async function appendBrowserCategories(categories) {
-  const knownUrls = new Set(state.data.categories.flatMap((category) => category.sites.map((site) => {
-    try { return normalizeUrl(site.url); } catch { return site.url; }
-  })));
-  let importedCount = 0;
-  categories.forEach((category) => {
-    const sites = category.sites.filter((site) => {
-      if (knownUrls.has(site.url)) return false;
-      knownUrls.add(site.url);
-      importedCount += 1;
-      return true;
+async function appendCategories(categories) {
+  const result = await updateData((data) => {
+    const knownUrls = new Set(data.categories.flatMap((category) => category.sites.map((site) => site.url)));
+    const addedIds = new Set();
+    let count = 0;
+    categories.forEach((category) => {
+      const sites = category.sites.filter((site) => {
+        if (knownUrls.has(site.url)) return false;
+        knownUrls.add(site.url);
+        count += 1;
+        return true;
+      });
+      if (!sites.length) return;
+      data.categories.push({ ...category, sites });
+      addedIds.add(category.id);
     });
-    if (sites.length) state.data.categories.push({ ...category, sites });
+    return { count, addedIds };
   });
-  if (importedCount) await persistData();
   render();
-  return importedCount;
+  return result;
+}
+
+function showAppendResult({ count, addedIds }, source) {
+  if (!count) showToast("Eklenecek yeni site bulunamadı.");
+  else showToast(`${count} site ${source} alındı.`, { label: "Geri al", run: () => undoImport(addedIds) });
+}
+
+// Aktarılan kategorileri kaldırır; aktarımdan sonra eklenen diğer kategoriler korunur.
+async function undoImport(importedIds, previousCategories = []) {
+  try {
+    await updateData((data) => {
+      data.categories = [...previousCategories, ...data.categories.filter((category) => !importedIds.has(category.id))];
+    });
+    showToast("İçe aktarma geri alındı.");
+  } catch (error) {
+    showToast(`Geri alınamadı: ${error.message}`);
+  }
+  render();
 }
 
 async function importFromBrowser(source) {
@@ -911,9 +1042,9 @@ async function importFromBrowser(source) {
     } else {
       categories = bookmarkCategories(await getBookmarkTree());
     }
-    const count = await appendBrowserCategories(categories);
+    const result = await appendCategories(categories);
     els.browserImportDialog.close();
-    showToast(count ? `${count} site Brave’den alındı.` : "Eklenecek yeni site bulunamadı.");
+    showAppendResult(result, "Brave’den");
   } catch (error) {
     els.browserImportError.textContent = `Aktarım tamamlanamadı: ${error.message}`;
   } finally {
@@ -921,16 +1052,26 @@ async function importFromBrowser(source) {
   }
 }
 
-function exportData() {
-  const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), categories: state.data.categories }, null, 2);
-  const blob = new Blob([payload], { type: "application/json" });
+function downloadJson(value, filePrefix) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `eclabs-new-tab-${new Date().toISOString().slice(0, 10)}.json`;
+  anchor.download = `${filePrefix}-${new Date().toISOString().slice(0, 10)}.json`;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportData() {
+  downloadJson({ version: 1, exportedAt: new Date().toISOString(), categories: state.data.categories }, "eclabs-new-tab");
   showToast("JSON dışa aktarıldı.");
+}
+
+async function exportRecovery() {
+  const recovery = (await chrome.storage.local.get(RECOVERY_KEY))[RECOVERY_KEY];
+  if (!recovery) return;
+  downloadJson(recovery.data, "eclabs-new-tab-kurtarma");
+  showToast("Kurtarma kopyası indirildi.");
 }
 
 function parseBraveHtml(html) {
@@ -959,16 +1100,12 @@ async function importData(file) {
     const isHtml = /\.html?$/i.test(file.name || "") || /^\s*<!doctype html|^\s*<html/i.test(content);
     state.query = "";
     els.search.value = "";
+    render();
 
     if (isHtml) {
-      const count = await appendBrowserCategories([parseBraveHtml(content)]);
-      showToast(count ? `${count} site HTML dosyasından alındı.` : "Eklenecek yeni site bulunamadı.");
+      showAppendResult(await appendCategories([parseBraveHtml(content)]), "HTML dosyasından");
     } else {
-      const parsed = JSON.parse(content);
-      state.data = sanitizeData(parsed);
-      await persistData();
-      render();
-      showToast(`${state.data.categories.length} kategori içe aktarıldı.`);
+      requestJsonImport(sanitizeData(JSON.parse(content)).categories);
     }
   } catch (error) {
     showToast(`İçe aktarılamadı: ${error.message}`);
@@ -977,14 +1114,61 @@ async function importData(file) {
   }
 }
 
-function showToast(message) {
+function requestJsonImport(categories) {
+  const siteCount = categories.reduce((total, category) => total + category.sites.length, 0);
+  state.pendingImport = categories;
+  els.importCopy.textContent = `Dosyada ${categories.length} kategori ve ${siteCount} site var. “Ekle” mevcut düzeni korur ve kayıtlı siteleri atlar; “Değiştir” mevcut düzenin yerine geçer.`;
+  openChoiceDialog(els.importDialog);
+}
+
+async function finishJsonImport(mode) {
+  const categories = state.pendingImport;
+  state.pendingImport = null;
+  if (!categories || !["append", "replace"].includes(mode)) return;
+  try {
+    if (mode === "append") {
+      showAppendResult(await appendCategories(categories), "JSON dosyasından");
+      return;
+    }
+    const previousCategories = await updateData((data) => {
+      const previous = data.categories;
+      data.categories = categories;
+      return previous;
+    });
+    render();
+    const importedIds = new Set(categories.map((category) => category.id));
+    showToast(`${categories.length} kategori içe aktarıldı.`, { label: "Geri al", run: () => undoImport(importedIds, previousCategories) });
+  } catch (error) {
+    showToast(`İçe aktarılamadı: ${error.message}`);
+  }
+}
+
+function hideToast() {
+  els.toast.classList.remove("visible");
+  els.toast.querySelector("button")?.remove();
+}
+
+function showToast(message, action = null) {
   clearTimeout(state.toastTimer);
   els.toast.textContent = message;
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toast-action";
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      hideToast();
+      action.run();
+    });
+    els.toast.append(button);
+  }
   els.toast.classList.add("visible");
-  state.toastTimer = setTimeout(() => els.toast.classList.remove("visible"), 2600);
+  state.toastTimer = setTimeout(hideToast, action ? 10000 : 2600);
 }
 
 function bindGlobalEvents() {
+  chrome.storage.onChanged.addListener(handleStorageChange);
+  systemDarkQuery.addEventListener("change", applyPreferences);
   els.addCategory.addEventListener("click", () => openCategoryEditor());
   els.emptyAdd.addEventListener("click", () => openCategoryEditor());
   els.viewButton.addEventListener("click", toggleView);
@@ -1006,6 +1190,8 @@ function bindGlobalEvents() {
     els.importInput.click();
   });
   els.settingsExport.addEventListener("click", exportData);
+  els.settingsRecovery.addEventListener("click", exportRecovery);
+  els.importDialog.addEventListener("close", () => finishJsonImport(els.importDialog.returnValue));
   els.backgroundSearch.addEventListener("click", searchBackgrounds);
   els.backgroundQuery.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {

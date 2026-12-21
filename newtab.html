@@ -117,6 +117,19 @@
       </form>
     </dialog>
 
+    <dialog id="import-dialog" class="dialog" aria-labelledby="import-title">
+      <form method="dialog">
+        <p class="eyebrow">JSON içe aktarma</p>
+        <h2 id="import-title">Mevcut düzene ne yapılsın?</h2>
+        <p id="import-copy" class="confirm-copy"></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" value="cancel">Vazgeç</button>
+          <button class="danger-button" value="replace">Değiştir</button>
+          <button class="primary-button" value="append">Ekle</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="settings-dialog" class="dialog settings-dialog">
       <form id="settings-form" method="dialog">
         <div class="dialog-heading">
@@ -136,6 +149,15 @@
         </label>
 
         <fieldset class="setting-group">
+          <legend>Tema</legend>
+          <div class="segmented-control">
+            <label><input type="radio" name="theme" value="system"><span>Sistem</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Açık</span></label>
+            <label><input type="radio" name="theme" value="dark"><span>Koyu</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="setting-group">
           <legend>İkon kartı boyutu</legend>
           <div class="segmented-control">
             <label><input type="radio" name="cardSize" value="small"><span>Kompakt</span></label>
@@ -151,6 +173,7 @@
             <button class="secondary-button" id="settings-browser-import-button" type="button">Brave’den siteleri al</button>
             <button class="secondary-button" id="settings-import-button" type="button">JSON / HTML içe aktar</button>
             <button class="secondary-button" id="settings-export-button" type="button">JSON dışa aktar</button>
+            <button class="secondary-button" id="settings-recovery-button" type="button" hidden>Kurtarma kopyasını indir</button>
           </div>
           <p>Brave’den kaydedilmiş New Tab HTML dosyaları desteklenir.</p>
         </div>

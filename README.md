@@ -13,7 +13,7 @@ ECLABS Launch, Brave ve Chrome için hızlı, minimal ve açık kaynak bir Manif
 - Yoğun, çok sütunlu **Liste** görünümü ve favicon kullanan responsive **İkon** görünümü
 - Sınırsız dikey akış; kategori ve sitelerde ekleme, düzenleme, silme ve sürükle-bırak sıralama
 - Görünüm, tema, arama çubuğu ve ikon kartı boyutu ayarları
-- JSON içe/dışa aktarma; Brave New Tab HTML ve isteğe bağlı yer imi/sık kullanılan site aktarımı
+- JSON içe/dışa aktarma (ekle veya değiştir, geri al); Brave New Tab HTML ve isteğe bağlı yer imi/sık kullanılan site aktarımı
 - Göz yormayan açık tema, siyah koyu tema ve çevrimdışı renk/gradient fallback
 - Kullanıcı isteğiyle çalışan Pexels araması, tek görsel seçimi ve fotoğrafçı atfı
 - Cloudflare Worker üzerinde arama hız sınırı ve kontrollü istemci doğrulaması
@@ -78,7 +78,7 @@ npx wrangler@latest secret put PEXELS_API_KEY
 npx wrangler@latest deploy
 ```
 
-6. ECLABS sürümü proxy'yi özel alan adından kullanır: `https://launch-api.eclabs.tr` (`worker/wrangler.toml` → `routes`). Self-host kullanıyorsanız kendi adresinizi (`https://...workers.dev` ya da kendi alan adınız) `app.js` içindeki `PEXELS_PROXY_URL` sabitine yazın ve alan adınızı `manifest.json` → `optional_host_permissions` listesine ekleyin. Son kullanıcı arayüzünde Worker adresi değiştirilemez. Uzantı ağ iznini yalnızca bu listedeki adresler için isteyebilir.
+6. ECLABS sürümü proxy'yi özel alan adından kullanır: `https://launch-api.eclabs.tr` (`worker/wrangler.toml` → `routes`). Self-host kullanıyorsanız kendi adresinizi (`https://...workers.dev` ya da kendi alan adınız) `app.js` içindeki `PEXELS_PROXY_URL` sabitine yazın ve o adresi (`workers.dev` ve yerel geliştirmedeki `http://localhost/*` dahil) `manifest.json` → `optional_host_permissions` listesine ekleyin; varsayılan listede yalnız `launch-api.eclabs.tr` vardır. Son kullanıcı arayüzünde Worker adresi değiştirilemez. Uzantı ağ iznini yalnızca bu listedeki adresler için isteyebilir.
 
 Yerel Worker geliştirmesinde, git tarafından yok sayılan `worker/.dev.vars` dosyasına yalnızca aşağıdaki değişkeni ekleyin ve ardından geliştirme sunucusunu başlatın:
 
