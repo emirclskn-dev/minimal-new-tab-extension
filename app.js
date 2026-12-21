@@ -179,16 +179,50 @@ async function loadState() {
   if (damaged) await repairStoredData();
 }
 
-function readPreferences(stored) {
-  state.view = stored[VIEW_KEY] === "list" ? "list" : "icon";
-  state.themePreference = ["light", "dark"].includes(stored[THEME_KEY]) ? stored[THEME_KEY] : "system";
-  const savedSettings = stored[SETTINGS_KEY] || {};
-  state.settings = {
-    searchVisible: savedSettings.searchVisible !== false,
-    cardSize: ["small", "medium", "large"].includes(savedSettings.cardSize) ? savedSettings.cardSize : "medium",
-    solidBackground: normalizeHexColor(savedSettings.solidBackground)
+function normalizePreferences({ view, theme, settings, background }) {
+  const savedSettings = settings || {};
+  return {
+    view: view === "list" ? "list" : "icon",
+    themePreference: ["light", "dark"].includes(theme) ? theme : "system",
+    settings: {
+      searchVisible: savedSettings.searchVisible !== false,
+      cardSize: ["small", "medium", "large"].includes(savedSettings.cardSize) ? savedSettings.cardSize : "medium",
+      solidBackground: normalizeHexColor(savedSettings.solidBackground)
+    },
+    background: sanitizeBackground(background)
   };
-  state.background = sanitizeBackground(stored[BACKGROUND_KEY]);
+}
+
+function readPreferences(stored) {
+  Object.assign(state, normalizePreferences({
+    view: stored[VIEW_KEY],
+    theme: stored[THEME_KEY],
+    settings: stored[SETTINGS_KEY],
+    background: stored[BACKGROUND_KEY]
+  }));
+}
+
+function currentPreferences() {
+  return structuredClone({ view: state.view, theme: state.themePreference, settings: state.settings, background: state.background });
+}
+
+// Eski yedeklerde görünüm ayarı yoktur; o zaman mevcut ayarlar korunur.
+function importedPreferences(input) {
+  if (!input || typeof input !== "object") return null;
+  const isPexelsImage = httpsUrl(input.background?.imageUrl).startsWith("https://images.pexels.com/");
+  return { ...input, background: isPexelsImage ? input.background : null };
+}
+
+async function restorePreferences(preferences) {
+  Object.assign(state, normalizePreferences(preferences));
+  applyPreferences();
+  applyBackground();
+  await chrome.storage.local.set({
+    [VIEW_KEY]: state.view,
+    [THEME_KEY]: state.themePreference,
+    [SETTINGS_KEY]: state.settings,
+    [BACKGROUND_KEY]: state.background
+  });
 }
 
 async function repairStoredData() {
@@ -1017,11 +1051,12 @@ function showAppendResult({ count, addedIds }, source) {
 }
 
 // Aktarılan kategorileri kaldırır; aktarımdan sonra eklenen diğer kategoriler korunur.
-async function undoImport(importedIds, previousCategories = []) {
+async function undoImport(importedIds, previousCategories = [], previousPreferences = null) {
   try {
     await updateData((data) => {
       data.categories = [...previousCategories, ...data.categories.filter((category) => !importedIds.has(category.id))];
     });
+    if (previousPreferences) await restorePreferences(previousPreferences);
     showToast("İçe aktarma geri alındı.");
   } catch (error) {
     showToast(`Geri alınamadı: ${error.message}`);
@@ -1065,7 +1100,12 @@ function downloadJson(value, filePrefix) {
 }
 
 function exportData() {
-  downloadJson({ version: 1, exportedAt: new Date().toISOString(), categories: state.data.categories }, "eclabs-new-tab");
+  downloadJson({
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    preferences: currentPreferences(),
+    categories: state.data.categories
+  }, "eclabs-new-tab");
   showToast("JSON dışa aktarıldı.");
 }
 
@@ -1107,7 +1147,8 @@ async function importData(file) {
     if (isHtml) {
       showAppendResult(await appendCategories([parseBraveHtml(content)]), "HTML dosyasından");
     } else {
-      requestJsonImport(sanitizeData(JSON.parse(content)).categories);
+      const parsed = JSON.parse(content);
+      requestJsonImport(sanitizeData(parsed).categories, importedPreferences(parsed.preferences));
     }
   } catch (error) {
     showToast(`İçe aktarılamadı: ${error.message}`);
@@ -1116,17 +1157,18 @@ async function importData(file) {
   }
 }
 
-function requestJsonImport(categories) {
+function requestJsonImport(categories, preferences) {
   const siteCount = categories.reduce((total, category) => total + category.sites.length, 0);
-  state.pendingImport = categories;
-  els.importCopy.textContent = `Dosyada ${categories.length} kategori ve ${siteCount} site var. “Ekle” mevcut düzeni korur ve kayıtlı siteleri atlar; “Değiştir” mevcut düzenin yerine geçer.`;
+  state.pendingImport = { categories, preferences };
+  els.importCopy.textContent = `Dosyada ${categories.length} kategori ve ${siteCount} site var. “Ekle” mevcut düzeni korur ve kayıtlı siteleri atlar; “Değiştir” mevcut düzenin yerine geçer${preferences ? " ve görünüm, boyut, tema ile arka planı yedekteki haline getirir" : ""}.`;
   els.importDialog.showModal();
 }
 
 async function finishJsonImport(mode) {
-  const categories = state.pendingImport;
+  const pending = state.pendingImport;
   state.pendingImport = null;
-  if (!categories || !["append", "replace"].includes(mode)) return;
+  if (!pending || !["append", "replace"].includes(mode)) return;
+  const { categories, preferences } = pending;
   try {
     if (mode === "append") {
       showAppendResult(await appendCategories(categories), "JSON dosyasından");
@@ -1137,9 +1179,11 @@ async function finishJsonImport(mode) {
       data.categories = categories;
       return previous;
     });
+    const previousPreferences = preferences ? currentPreferences() : null;
+    if (preferences) await restorePreferences(preferences);
     render();
     const importedIds = new Set(categories.map((category) => category.id));
-    showToast(`${categories.length} kategori içe aktarıldı.`, { label: "Geri al", run: () => undoImport(importedIds, previousCategories) });
+    showToast(`${categories.length} kategori içe aktarıldı.`, { label: "Geri al", run: () => undoImport(importedIds, previousCategories, previousPreferences) });
   } catch (error) {
     showToast(`İçe aktarılamadı: ${error.message}`);
   }

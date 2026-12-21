@@ -194,3 +194,16 @@ test("Güncelle düğmesi yalnız klasördeki sürüm farklıysa görünür", as
   await outdated.app.checkForUpdate();
   assert.equal(outdated.element("#update-button").hidden, false);
 });
+
+test("yedek sıralamayı ve görünüm ayarlarını aynen geri yükler", async () => {
+  const { app, state } = await createBrowser().openTab();
+  await app.restorePreferences({ view: "list", theme: "dark", settings: { searchVisible: false, cardSize: "small", solidBackground: "#17382b" } });
+  const backup = JSON.parse(JSON.stringify(app.currentPreferences()));
+  await app.restorePreferences({});
+  assert.equal(state.settings.cardSize, "medium");
+  state.pendingImport = { categories: [category("b", "iki", "bir"), category("a")], preferences: app.importedPreferences(backup) };
+  await app.finishJsonImport("replace");
+  assert.deepEqual(categoryIds(state.data), ["b", "a"]);
+  assert.deepEqual(siteIds(state.data), ["iki", "bir"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(app.currentPreferences())), backup);
+});

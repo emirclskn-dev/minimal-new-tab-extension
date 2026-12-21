@@ -13,7 +13,7 @@ ECLABS Launch, Brave ve Chrome için hızlı, minimal ve açık kaynak bir Manif
 - Yoğun, çok sütunlu **Liste** görünümü ve favicon kullanan responsive **İkon** görünümü
 - Sınırsız dikey akış; kategori ve sitelerde ekleme, düzenleme, silme ve sürükle-bırak sıralama
 - Görünüm, tema, arama çubuğu ve ikon kartı boyutu ayarları
-- JSON içe/dışa aktarma (ekle veya değiştir, geri al); Brave New Tab HTML ve isteğe bağlı yer imi/sık kullanılan site aktarımı
+- Sıralama, görünüm, boyut, tema ve arka planı da içeren JSON yedeği (ekle veya değiştir, geri al); Brave New Tab HTML ve isteğe bağlı yer imi/sık kullanılan site aktarımı
 - Göz yormayan açık tema, siyah koyu tema ve çevrimdışı renk/gradient fallback
 - Kullanıcı isteğiyle çalışan Pexels araması, tek görsel seçimi ve fotoğrafçı atfı
 - Cloudflare Worker üzerinde arama hız sınırı ve kontrollü istemci doğrulaması
